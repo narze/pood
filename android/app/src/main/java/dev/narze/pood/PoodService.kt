@@ -58,6 +58,8 @@ data class UiState(
     val expanded: Boolean = false,
     val dragging: Boolean = false,
     val overDismiss: Boolean = false,
+    /** Screen edge the bubble sits on; an idle bubble tucks itself past this edge. */
+    val dockRight: Boolean = true,
 )
 
 /**
@@ -329,6 +331,7 @@ class PoodService : LifecycleService(), SavedStateRegistryOwner {
         val (x, y) = clampToArea(if (settings.bubbleX < 0) areaW - bubblePx else settings.bubbleX, settings.bubbleY, bubblePx, bubblePx)
         params.x = x
         params.y = y
+        _state.update { it.copy(dockRight = BubbleBounds.dockRight(x, areaW, bubblePx)) }
     }
 
     private fun setExpanded(expanded: Boolean) {
@@ -392,7 +395,10 @@ class PoodService : LifecycleService(), SavedStateRegistryOwner {
         if (_state.value.expanded) return
         val metrics = resources.displayMetrics
         val bubblePx = (BUBBLE_DP * metrics.density).toInt()
-        params.x = if (params.x + bubblePx / 2 > metrics.widthPixels / 2) metrics.widthPixels - bubblePx else 0
+        val (areaW, _) = usableArea()
+        val right = BubbleBounds.dockRight(params.x, areaW, bubblePx)
+        params.x = if (right) areaW - bubblePx else 0
+        _state.update { it.copy(dockRight = right) }
         settings.bubbleX = params.x
         settings.bubbleY = params.y
         overlay?.let { windowManager.updateViewLayout(it, params) }

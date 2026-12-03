@@ -14,4 +14,17 @@ class BubbleBoundsTest {
     @Test fun clampsRightEdge() = assertEquals(930, BubbleBounds.clamp(1070, area = 1080, size = 150))
 
     @Test fun contentLargerThanAreaPinsToZero() = assertEquals(0, BubbleBounds.clamp(500, area = 100, size = 150))
+
+    @Test fun leftHalfDocksLeft() = assertEquals(false, BubbleBounds.dockRight(x = 100, area = 1080, size = 150))
+
+    @Test fun rightHalfDocksRight() = assertEquals(true, BubbleBounds.dockRight(x = 930, area = 1080, size = 150))
+
+    @Test fun centerDocksRight() = assertEquals(true, BubbleBounds.dockRight(x = 466, area = 1080, size = 150))
+
+    @Test fun hiddenBubbleSlidesTowardItsEdge() {
+        assertEquals(28, BubbleBounds.peekOffsetDp(dockRight = true, hidden = true, hideDp = 28))
+        assertEquals(-28, BubbleBounds.peekOffsetDp(dockRight = false, hidden = true, hideDp = 28))
+    }
+
+    @Test fun visibleBubbleHasNoOffset() = assertEquals(0, BubbleBounds.peekOffsetDp(dockRight = true, hidden = false, hideDp = 28))
 }
