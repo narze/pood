@@ -238,10 +238,7 @@ class PoodService : LifecycleService(), SavedStateRegistryOwner {
     // --- overlay ---
 
     private fun showOverlay() {
-        val metrics = resources.displayMetrics
-        val bubblePx = (BUBBLE_DP * metrics.density).toInt()
-        params.x = if (settings.bubbleX < 0) metrics.widthPixels - bubblePx else settings.bubbleX
-        params.y = settings.bubbleY
+        placeBubble()
         val compose = ComposeView(this).apply {
             setContent {
                 OverlayContent(
@@ -296,10 +293,10 @@ class PoodService : LifecycleService(), SavedStateRegistryOwner {
         dismissTarget = view
     }
 
-    /** Center of the dismiss target in overlay coordinates, which start below the status bar and end above the nav bar. */
-    private fun dismissCenter(): Pair<Float, Float> {
+    /** Size of the area overlay windows live in: it starts below the status bar and ends above the nav bar. */
+    private fun usableArea(): Pair<Int, Int> {
         val metrics = resources.displayMetrics
-        val (width, height) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val window = windowManager.currentWindowMetrics
             val insets = window.windowInsets.getInsetsIgnoringVisibility(
                 WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout(),
@@ -311,7 +308,27 @@ class PoodService : LifecycleService(), SavedStateRegistryOwner {
                 .takeIf { it != 0 }?.let(resources::getDimensionPixelSize) ?: 0
             metrics.widthPixels to metrics.heightPixels - statusBar
         }
-        return width / 2f to height - (DISMISS_BOTTOM_DP + DISMISS_WINDOW_DP / 2f) * metrics.density
+    }
+
+    /** Center of the dismiss target in overlay coordinates. */
+    private fun dismissCenter(): Pair<Float, Float> {
+        val (width, height) = usableArea()
+        return width / 2f to height - (DISMISS_BOTTOM_DP + DISMISS_WINDOW_DP / 2f) * resources.displayMetrics.density
+    }
+
+    /** Keeps the whole overlay window inside the usable area, so it never ends up where touches cannot reach it. */
+    private fun clampToArea(x: Int, y: Int, width: Int, height: Int): Pair<Int, Int> {
+        val (areaW, areaH) = usableArea()
+        return BubbleBounds.clamp(x, areaW, width) to BubbleBounds.clamp(y, areaH, height)
+    }
+
+    /** Puts the window at the saved bubble spot, pulled back on screen in case it was saved (or the screen changed) badly. */
+    private fun placeBubble() {
+        val bubblePx = (BUBBLE_DP * resources.displayMetrics.density).toInt()
+        val (areaW, _) = usableArea()
+        val (x, y) = clampToArea(if (settings.bubbleX < 0) areaW - bubblePx else settings.bubbleX, settings.bubbleY, bubblePx, bubblePx)
+        params.x = x
+        params.y = y
     }
 
     private fun setExpanded(expanded: Boolean) {
@@ -323,10 +340,9 @@ class PoodService : LifecycleService(), SavedStateRegistryOwner {
             val onRight = settings.bubbleX < 0 || settings.bubbleX + bubblePx / 2 > metrics.widthPixels / 2
             params.x = if (onRight) metrics.widthPixels - panelPx - margin else margin
             val panelHeightPx = (PANEL_MAX_HEIGHT_DP * metrics.density).toInt()
-            params.y = settings.bubbleY.coerceAtMost(metrics.heightPixels - panelHeightPx).coerceAtLeast(margin)
+            params.y = settings.bubbleY.coerceAtMost(usableArea().second - panelHeightPx).coerceAtLeast(margin)
         } else {
-            params.x = if (settings.bubbleX < 0) metrics.widthPixels - bubblePx else settings.bubbleX
-            params.y = settings.bubbleY
+            placeBubble()
         }
         _state.update { it.copy(expanded = expanded) }
         overlay?.let { windowManager.updateViewLayout(it, params) }
@@ -340,8 +356,11 @@ class PoodService : LifecycleService(), SavedStateRegistryOwner {
 
     private fun moveBy(dx: Float, dy: Float) {
         val metrics = resources.displayMetrics
-        dragX = (dragX + dx).coerceIn(0f, metrics.widthPixels - 1f)
-        dragY = (dragY + dy).coerceIn(0f, metrics.heightPixels - 1f)
+        val bubblePx = (BUBBLE_DP * metrics.density).toInt()
+        val (areaW, areaH) = usableArea()
+        // Track the clamped spot, so the bubble follows the finger again as soon as it turns back from an edge.
+        dragX = BubbleBounds.clamp(dragX + dx, areaW, overlay?.width ?: bubblePx)
+        dragY = BubbleBounds.clamp(dragY + dy, areaH, overlay?.height ?: bubblePx)
         params.x = dragX.toInt()
         params.y = dragY.toInt()
 
