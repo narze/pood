@@ -1,6 +1,7 @@
 package dev.narze.pood
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -59,6 +61,7 @@ import kotlinx.coroutines.flow.StateFlow
 private val Recording = Color(0xFFE11D48)
 private const val IDLE_ALPHA = 0.5f
 private const val IDLE_DELAY_MS = 2000L
+private const val HIDE_DP = 30 // of the 56dp bubble, so a sliver stays visible to grab
 
 @Composable
 fun OverlayContent(
@@ -116,8 +119,11 @@ private fun Bubble(s: UiState, onExpand: () -> Unit) {
         }
     }
     val alpha by animateFloatAsState(if (dimmed) IDLE_ALPHA else 1f, label = "alpha")
+    // Slide mostly past the screen edge it is docked to; the window clips what goes beyond it.
+    val shift by animateDpAsState(BubbleBounds.peekOffsetDp(s.dockRight, hidden = dimmed, hideDp = HIDE_DP).dp, label = "shift")
     Box(
         Modifier
+            .offset(x = shift)
             .size(PoodService.BUBBLE_DP.dp)
             .alpha(alpha)
             .padding(4.dp)
@@ -129,7 +135,7 @@ private fun Bubble(s: UiState, onExpand: () -> Unit) {
     ) {
         if (s.phase == Phase.Transcribing) CircularProgressIndicator(Modifier.size(24.dp), color = Color.White, strokeWidth = 2.dp)
         else Icon(painterResource(R.drawable.ic_speaking), contentDescription = "Pood", tint = Color.White)
-        ConnDot(s.conn, Modifier.align(Alignment.TopEnd))
+        ConnDot(s.conn, Modifier.align(if (s.dockRight) Alignment.TopStart else Alignment.TopEnd))
     }
 }
 
